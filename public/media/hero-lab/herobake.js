@@ -67,7 +67,7 @@ document.getElementById('eyebrowText').textContent = matchMedia('(max-width: 720
 document.getElementById('sub').textContent = COPY[lang].sub;
 if (lang === 'uz') {
   const T = { cl: 'Ishlayotgan mahsulotlar', auto: 'Avtomatlashtirish', edu: 'Taʼlim', mob: 'Mobil', cm: 'Real foydalanishda',
-    cm1: '10 tadan 9 ta mahsulot', cm2: 'har kuni real mijozlar ishlatadi', cm3: 'Live', cr: 'Deploy tarixi', crn: 'Bitta saytda 72 ta deploy — va davom etmoqda' };
+    cm1: '10 tadan 8 ta mahsulot', cm2: 'har kuni real mijozlar ishlatadi', cm3: 'Live', cr: 'Deploy tarixi', crn: 'Bitta saytda 72 ta deploy — va davom etmoqda' };
   document.querySelectorAll('[data-t]').forEach((el) => { if (T[el.dataset.t]) el.textContent = T[el.dataset.t]; });
   const labels = ['Tayyor mahsulot', 'Qator kod', 'Ishlab turgan baza', 'Bitta saytda deploy'];
   const notes = ['6 ta yoʻnalish', 'qoʻlda yozilgan, sanalgan', 'PostgreSQL va Supabase', 'va davom etmoqda'];
