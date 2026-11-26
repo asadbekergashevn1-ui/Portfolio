@@ -86,6 +86,44 @@
   .scrollcue { position: absolute; right: var(--gutter); bottom: 6.2vh; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
   .scrollcue i { display: block; width: 1px; height: 34px; background: linear-gradient(var(--ink-2), transparent); }
 
+
+  /* --- three glass cards across the bottom, over the figure (Northline-style) --- */
+  .stat.t { top: 27vh; }
+  .stat.b { top: 51vh; }
+  /* the face owns the centre: the actions sit in the left column, under the figures */
+  .stat.b { top: 46vh; }
+  .foot { left: var(--gutter); right: auto; bottom: calc(22vh + 26px); align-items: flex-start; text-align: left; gap: 0; }
+  .foot p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }   /* kept for screen readers */
+  .scrollcue { display: none; }
+  .cards { position: absolute; left: 0; right: 0; bottom: -10vh; height: 32vh; display: flex; justify-content: center; align-items: flex-start; gap: 1.1vw; perspective: 1200px; pointer-events: none; }
+  .card { --tilt: 0deg; position: relative; will-change: transform, opacity; height: 100%; padding: 14px 15px; border-radius: 14px; background: linear-gradient(180deg, rgba(34,37,44,.78), rgba(16,17,21,.86)); border: 1px solid rgba(241,239,234,.12); box-shadow: 0 30px 60px -20px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); color: var(--ink); transform: rotateY(var(--tilt)); transform-origin: 50% 100%; overflow: hidden; }
+  .card.side { width: min(17vw, 290px); margin-top: 3vh; }
+  .card.l { --tilt: 14deg; transform-origin: 100% 50%; }
+  .card.r { --tilt: -14deg; transform-origin: 0% 50%; }
+  .card.mid { width: min(21vw, 360px); }
+  .card h3 { margin: 0 0 11px; font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+  .card h3 i { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); }
+  .rows { display: flex; flex-direction: column; gap: 6px; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.05); font-size: 11.5px; }
+  .row .av { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font: 600 8px/1 var(--mono); background: rgba(241,239,234,.14); }
+  .row .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .row .nm small { color: var(--ink-3); font-size: 10px; margin-left: 6px; }
+  .chip { flex: none; font: 500 9px/1 var(--mono); letter-spacing: .04em; padding: 4px 6px; border-radius: 7px; border: 1px solid rgba(241,239,234,.16); color: var(--ink-2); }
+  .chip.live { color: #cfe9d6; border-color: rgba(79,191,127,.35); background: rgba(79,191,127,.08); }
+  .big { display: flex; align-items: flex-start; gap: 12px; }
+  .big b { font: 400 clamp(40px, 3.4vw, 66px)/.9 var(--serif); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
+  .big .side-txt { padding-top: 4px; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; color: var(--ink-2); max-width: 20ch; }
+  .big .pill2 { margin-left: auto; font: 500 9.5px/1 var(--mono); padding: 5px 8px; border-radius: 999px; border: 1px solid rgba(241,239,234,.18); color: var(--ink-2); white-space: nowrap; }
+  .chart { display: block; width: 100%; height: 8.5vh; margin-top: 6px; }
+  .tl { position: relative; display: grid; gap: 6px; margin-top: 2px; }
+  .tl .bar { height: 10px; border-radius: 4px; background: rgba(241,239,234,.16); }
+  .tl .bar.hi { background: rgba(241,239,234,.62); }
+  .tl .ticks { display: flex; justify-content: space-between; font: 500 9.5px/1 var(--mono); color: var(--ink-3); margin-bottom: 4px; }
+  .tl .head { position: absolute; top: 14px; bottom: -40px; left: 46%; width: 1px; background: rgba(241,239,234,.85); }
+  .tl .head::before { content: ""; position: absolute; top: -5px; left: -4px; width: 9px; height: 9px; border-radius: 2px; background: var(--ink); }
+  .card .foot-note { position: absolute; left: 15px; right: 15px; bottom: calc(10vh + 12px); font: 500 9.5px/1.4 var(--mono); color: var(--ink-3); letter-spacing: .04em; }
+  @media (max-width: 720px) { .cards { display: none; } .foot { bottom: 3.6vh; } }
+
   /* storyboard furniture (only with ?guides=1) */
   .guides { position: fixed; inset: 0; z-index: 3; pointer-events: none; display: none; }
   :root[data-guides='1'] .guides { display: block; }
@@ -152,6 +190,38 @@
   <div class="foot" data-in="foot">
     <p id="sub">Ten products, all shipped and in use with real data — built so the business can stop worrying about them.</p>
     <div class="ctas"><a class="cta primary" href="#">See the work <span aria-hidden="true">→</span></a><a class="cta ghost" href="#">Read a case study</a></div>
+  </div>
+  <div class="cards" aria-label="Proof">
+    <div class="card side l">
+      <h3><i></i><span data-t="cl">Products in use</span></h3>
+      <div class="rows">
+        <div class="row"><span class="av">XN</span><span class="nm">XN CRM <small>CRM</small></span><span class="chip live">Live</span></div>
+        <div class="row"><span class="av">CO</span><span class="nm">COMA <small data-t="auto">Automation</small></span><span class="chip live">Live</span></div>
+        <div class="row"><span class="av">FL</span><span class="nm">FLASHY <small data-t="edu">Education</small></span><span class="chip live">Live</span></div>
+        <div class="row"><span class="av">BT</span><span class="nm">Brain Train <small data-t="mob">Mobile</small></span><span class="chip">MVP</span></div>
+      </div>
+    </div>
+    <div class="card mid">
+      <h3><i></i><span data-t="cm">In real use</span></h3>
+      <div class="big"><b>90%</b><span class="side-txt"><span data-t="cm1">9 of 10 products</span><span data-t="cm2">used by real clients every day</span></span><span class="pill2" data-t="cm3">Live</span></div>
+      <svg class="chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(241,239,234,.22)"/><stop offset="1" stop-color="rgba(241,239,234,0)"/></linearGradient></defs>
+        <path d="M0 66 L22 60 L40 63 L62 52 L84 55 L104 44 L126 47 L148 36 L170 39 L192 28 L214 30 L236 20 L258 22 L280 12 L300 9 L300 80 L0 80 Z" fill="url(#ga)"/>
+        <path d="M0 66 L22 60 L40 63 L62 52 L84 55 L104 44 L126 47 L148 36 L170 39 L192 28 L214 30 L236 20 L258 22 L280 12 L300 9" fill="none" stroke="rgba(241,239,234,.85)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      </svg>
+    </div>
+    <div class="card side r">
+      <h3><i></i><span data-t="cr">Deploy timeline</span></h3>
+      <div class="tl">
+        <div class="ticks"><span>v1</span><span>v2</span><span>v3</span><span>v4</span><span>now</span></div>
+        <div class="bar" style="width:62%"></div>
+        <div class="bar hi" style="width:38%;margin-left:30%"></div>
+        <div class="bar" style="width:52%;margin-left:12%"></div>
+        <div class="bar hi" style="width:44%;margin-left:48%"></div>
+        <span class="head"></span>
+      </div>
+      <div class="foot-note" data-t="crn">72 deploys on one site — and still shipping</div>
+    </div>
   </div>
   <div class="scrollcue" data-in="foot"><i></i>Scroll</div>
 </section>

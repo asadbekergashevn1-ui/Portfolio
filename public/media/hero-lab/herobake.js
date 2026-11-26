@@ -66,6 +66,9 @@ groups.forEach((g, gi) => {
 document.getElementById('eyebrowText').textContent = matchMedia('(max-width: 720px)').matches ? COPY[lang].eyebrow.split(' · ')[0] : COPY[lang].eyebrow;
 document.getElementById('sub').textContent = COPY[lang].sub;
 if (lang === 'uz') {
+  const T = { cl: 'Ishlayotgan mahsulotlar', auto: 'Avtomatlashtirish', edu: 'Taʼlim', mob: 'Mobil', cm: 'Real foydalanishda',
+    cm1: '10 tadan 9 ta mahsulot', cm2: 'har kuni real mijozlar ishlatadi', cm3: 'Live', cr: 'Deploy tarixi', crn: 'Bitta saytda 72 ta deploy — va davom etmoqda' };
+  document.querySelectorAll('[data-t]').forEach((el) => { if (T[el.dataset.t]) el.textContent = T[el.dataset.t]; });
   const labels = ['Tayyor mahsulot', 'Qator kod', 'Ishlab turgan baza', 'Bitta saytda deploy'];
   const notes = ['6 ta yoʻnalish', 'qoʻlda yozilgan, sanalgan', 'PostgreSQL va Supabase', 'va davom etmoqda'];
   document.querySelectorAll('.stat').forEach((s, i) => { s.querySelector('.label').textContent = labels[i]; s.querySelector('.note').textContent = notes[i]; });
@@ -333,6 +336,10 @@ const stats = [...document.querySelectorAll('.stat')].map((el) => {
   return { el, n, to: Number(n.dataset.to), suffix: n.dataset.suffix || '' };
 });
 const inEls = [...document.querySelectorAll('[data-in]')];
+// the three proof cards: the middle one shoots up from below the screen first, then the two
+// side cards follow, thrown out sideways from behind it and landing tilted towards him
+const cardMid = document.querySelector('.card.mid'), cardL = document.querySelector('.card.l'), cardR = document.querySelector('.card.r');
+const backOut = (x) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * (x - 1) ** 3 + c1 * (x - 1) ** 2; };
 const heroEls = [document.getElementById('hero'), document.getElementById('heroFront')];
 const shade = document.getElementById('shade');
 const track = document.getElementById('track');
@@ -408,11 +415,26 @@ function frame(t, { p, hand }) {
   });
   inEls.forEach((el) => {
     const which = el.dataset.in;
-    const start = which === 'nav' ? 0.2 : which === 'eyebrow' ? 0.95 : 2.3;
+    const start = which === 'nav' ? 0.2 : which === 'eyebrow' ? 0.95 : which === 'cards' ? 2.6 : 2.3;
     const e = outCubic(span(t, start, 0.7));
     el.style.opacity = String(e * (which === 'nav' ? 1 : out));
-    if (which !== 'nav') el.style.transform = `translateY(${(1 - e) * 12}px)`;
+    if (which === 'cards') el.style.transform = `translateY(${(1 - e) * 60 - 90 * p}px)`;
+    else if (which !== 'nav') el.style.transform = `translateY(${(1 - e) * 12}px)`;
   });
+  if (cardMid) {
+    const lift = -90 * p;
+    const m = span(t, 2.45, 0.75);
+    const em = outExpo(m);
+    cardMid.style.opacity = String(Math.min(1, m * 3));
+    cardMid.style.transform = `translateY(calc(${(1 - em) * 115}% + ${lift}px))`;
+    [[cardL, 1], [cardR, -1]].forEach(([el, side]) => {
+      const k = span(t, 2.75, 0.95);
+      const e = backOut(k);
+      el.style.opacity = String(Math.min(1, k * 4));
+      // starts tucked behind the middle card, low and rolled; swings out and lands tilted
+      el.style.transform = `translate(${side * (1 - e) * 70}%, calc(${(1 - e) * 85}% + ${lift}px)) rotateZ(${side * (1 - e) * -14}deg) rotateY(${side * 14 * Math.min(1, e)}deg)`;
+    });
+  }
   const sc = hand > 0 ? `scale(${1 - 0.08 * hand})` : '';
   for (const el of [...heroEls, canvas]) el.style.transform = sc;
   shade.style.opacity = String(0.55 * hand);
