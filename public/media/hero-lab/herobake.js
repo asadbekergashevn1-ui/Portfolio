@@ -83,6 +83,10 @@ R.outputColorSpace = THREE.SRGBColorSpace;
 R.toneMapping = THREE.NoToneMapping;           // the bake already went through Blender's AgX
 R.autoClear = false;
 
+// The site's CSP (connect-src 'self') blocks fetch() of blob: URLs, which GLTFLoader uses for
+// embedded textures when createImageBitmap exists. Hiding it makes the loader fall back to an
+// <img> element, which the CSP allows (img-src blob:).
+try { self.createImageBitmap = undefined; } catch (e) { /* read-only in some browsers */ }
 const texLoader = new THREE.TextureLoader();
 const loadTex = (u, cs) => new Promise((res, rej) => texLoader.load(u, (t) => { t.colorSpace = cs; res(t); }, undefined, rej));
 const [plate, heavy, gltf] = await Promise.all([
