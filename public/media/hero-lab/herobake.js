@@ -110,12 +110,61 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++){ s += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; } return s; }
 `;
 const shared = { uRes: { value: new THREE.Vector2() }, uPlate: { value: PLATE }, uFocus: { value: new THREE.Vector2(0.5, 0.6) }, uZoom: { value: 1 }, uTime: { value: 0 } };
+/* --- cursor trail: a small velocity field the cursor stirs, advected and fading like water ---
+   R,G = smear vector, B = energy. Ping-pong at low resolution: cheap on any device. */
+const TRAIL = 192;
+const rtOpts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+let trailA = new THREE.WebGLRenderTarget(TRAIL, TRAIL, rtOpts), trailB = new THREE.WebGLRenderTarget(TRAIL, TRAIL, rtOpts);
+const trailMat = new THREE.ShaderMaterial({
+  uniforms: { uPrev: { value: null }, uMouse: { value: new THREE.Vector2(-9, -9) }, uVel: { value: new THREE.Vector2() }, uAspect: { value: 1 }, uDt: { value: 0.016 } },
+  vertexShader: FULL_VERT,
+  fragmentShader: `
+  uniform sampler2D uPrev; uniform vec2 uMouse, uVel; uniform float uAspect, uDt; varying vec2 vUv;
+  void main(){
+    vec4 prev = texture2D(uPrev, vUv - texture2D(uPrev, vUv).rg * 0.6 * uDt);   // carried along by itself
+    vec2 d = (vUv - uMouse) * vec2(uAspect, 1.0);
+    float splat = exp(-dot(d, d) / 0.012);
+    vec2 v = prev.rg * pow(0.955, uDt * 60.0) + uVel * splat;                    // fades like settling water
+    float e = prev.b * pow(0.95, uDt * 60.0) + length(uVel) * splat;
+    gl_FragColor = vec4(clamp(v, -3.0, 3.0), min(e, 4.0), 1.0);
+  }`,
+  depthTest: false, depthWrite: false,
+});
+const trailScene = new THREE.Scene(); 
+
 const backMat = new THREE.ShaderMaterial({
-  uniforms: { ...shared, uPlateTex: { value: plate }, uFade: { value: 1 } },
+  uniforms: { ...shared, uPlateTex: { value: plate }, uFade: { value: 1 }, uTrail: { value: null }, uCols: { value: phone ? 14 : 26 } },
   vertexShader: FULL_VERT,
   fragmentShader: COMMON + `
-  uniform sampler2D uPlateTex; uniform float uFade; varying vec2 vUv;
-  void main(){ gl_FragColor = vec4(texture2D(uPlateTex, cover(view(vUv))).rgb * uFade * 0.86, 1.0); }`,
+  uniform sampler2D uPlateTex, uTrail; uniform float uFade, uCols; varying vec2 vUv;
+  vec3 plateAt(vec2 uv){ return texture2D(uPlateTex, cover(view(uv))).rgb; }
+  void main(){
+    // the whole set seen through fluted (ribbed) glass: vertical columns, each refracting its
+    // own slice sideways and stretching it, while a slow upward ripple runs through them like
+    // water in a fountain
+    float x = vUv.x * uCols;
+    float col = floor(x), u = fract(x) - 0.5;
+    float flow = sin(uTime * 1.1 - vUv.y * 9.0 + col * 1.7) * 0.5 + sin(uTime * 0.6 - vUv.y * 4.0 + col * 0.9) * 0.5;
+    vec2 g = vUv;
+    g.x += u * (2.2 + 0.4 * flow) / uCols;                         // the lens of each rib
+    g.y += 0.010 * flow + 0.018 * u * u;                           // flowing, bowed slices
+    // the cursor stirs it: what it drags through smears and slowly settles back
+    vec4 tr = texture2D(uTrail, vUv);
+    g -= tr.rg * 0.16;
+    vec3 c = plateAt(g);
+    // a touch of dispersion and the rib's own light: bright edge, darker belly
+    c.r = mix(c.r, plateAt(g + vec2(0.0025 * u, 0.0)).r, 0.6);
+    c.b = mix(c.b, plateAt(g - vec2(0.0025 * u, 0.0)).b, 0.6);
+    float edge = smoothstep(0.38, 0.5, abs(u));
+    // each rib is a rounded glass rod: dark at its sides, a bright sheen that rides up and
+    // down it with the flow (the fountain shimmer), a hairline highlight at its edge
+    float shade = 1.0 - abs(u) * 2.0;
+    float sheenPos = 0.18 * sin(uTime * 0.9 + col * 2.3 + vUv.y * 3.0);
+    float sheen = pow(max(0.0, 1.0 - abs(u - sheenPos) * 5.0), 3.0) * (0.6 + 0.4 * sin(vUv.y * 7.0 - uTime * 1.6 + col));
+    c *= 0.70 + 0.38 * shade - 0.12 * edge;
+    c += vec3(0.62, 0.72, 0.95) * (sheen * 0.10 + edge * 0.10) + vec3(0.7, 0.8, 1.0) * tr.b * 0.06;
+    gl_FragColor = vec4(c * uFade * 0.86, 1.0);
+  }`,
   depthTest: false, depthWrite: false,
 });
 backMat.toneMapped = false;
@@ -152,6 +201,9 @@ const overMat = new THREE.ShaderMaterial({
 });
 overMat.toneMapped = false;
 const quad = (m) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); o.frustumCulled = false; return o; };
+trailScene.add(quad(trailMat));
+let mouseUv = new THREE.Vector2(-9, -9), lastMouseUv = null, mouseVel = new THREE.Vector2();
+addEventListener('pointermove', (e) => { mouseUv = new THREE.Vector2(e.clientX / innerWidth, 1 - e.clientY / innerHeight); });
 const backScene = new THREE.Scene(); backScene.add(quad(backMat));
 const overScene = new THREE.Scene(); overScene.add(quad(overMat));
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -314,6 +366,19 @@ function frame(t, { p, hand }) {
   backMat.uniforms.uFade.value = fade;
   overMat.uniforms.uSmoke.value = smoke;
   overMat.uniforms.uFade.value = fade;
+  // stir the water: cursor velocity (screen uv per second) splatted where the cursor is
+  if (lastMouseUv && mouseUv.x > -1) mouseVel.copy(mouseUv).sub(lastMouseUv).divideScalar(Math.max(dt, 1 / 120));
+  else mouseVel.set(0, 0);
+  lastMouseUv = mouseUv.clone();
+  mouseVel.clampLength(0, 6);
+  trailMat.uniforms.uPrev.value = trailA.texture;
+  trailMat.uniforms.uMouse.value.copy(mouseUv);
+  trailMat.uniforms.uVel.value.copy(mouseVel).multiplyScalar(0.6);
+  trailMat.uniforms.uAspect.value = W / H;
+  trailMat.uniforms.uDt.value = Math.max(dt, 1 / 120);
+  R.setRenderTarget(trailB); R.render(trailScene, ortho); R.setRenderTarget(null);
+  [trailA, trailB] = [trailB, trailA];
+  backMat.uniforms.uTrail.value = trailA.texture;
   R.clear();
   R.render(backScene, ortho);
   R.render(lampScene, cam);
