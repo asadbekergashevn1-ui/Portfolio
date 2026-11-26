@@ -27,7 +27,8 @@ LIGHTS = float(os.environ.get("LIGHTS", "1"))  # 0 = lamps off (frame 01), 1 = f
 BUST = os.environ.get("BUST", "1") == "1"  # 0 = empty set: the portrait is composited in the browser
 ASPECT = float(os.environ.get("ASPECT", "0.5625"))
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
+if os.environ.get("KEEP") != "1":  # KEEP=1: build the studio around an already-open character
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 C = bpy.context.collection
 
@@ -210,8 +211,8 @@ if BUST:
     cylinder("ZipPull", 0.013, 0.006, loc=(0, -0.176, 1.265), rot=(math.pi / 2, 0, 0), material=CHROME)
 
 # ----------------------------------------------------------------- lighting rail
-RAIL_Y, RAIL_Z = -0.62, 2.48
-cylinder("Rail", 0.026, 4.2, loc=(0, RAIL_Y, RAIL_Z), rot=(0, math.pi / 2, 0), material=METAL_DARK)
+RAIL_Y, RAIL_Z = float(os.environ.get("RAIL_Y", -0.62)), float(os.environ.get("RAIL_Z", 2.48))
+cylinder("Rail", 0.026 * float(os.environ.get("LAMP_SCALE", "1")), float(os.environ.get("RAIL_LEN", 4.2)), loc=(0, RAIL_Y, RAIL_Z), rot=(0, math.pi / 2, 0), material=METAL_DARK)
 for sx in (-1, 1):
     cylinder("Drop", 0.013, 1.6, loc=(sx * 1.9, RAIL_Y, RAIL_Z + 0.8), material=METAL_DARK)
 
@@ -220,13 +221,15 @@ TARGET = (0, -0.02, HEAD_Z - 0.03)
 
 def spotlight(name, x, energy, color, size_deg, blend, lens_mat, radius=0.095):
     """Rail carriage + yoke + barrel, with the real spot light inside the barrel."""
-    cube(f"{name}Carriage", loc=(x, RAIL_Y, RAIL_Z - 0.055), scale=(0.115, 0.105, 0.075), material=METAL_DARK)
-    cylinder(f"{name}Stem", 0.018, 0.12, loc=(x, RAIL_Y, RAIL_Z - 0.14), material=METAL_DARK)
+    LS = float(os.environ.get("LAMP_SCALE", "1"))   # whole fixture, so closer cameras can keep it small
+    cube(f"{name}Carriage", loc=(x, RAIL_Y, RAIL_Z - 0.055 * LS), scale=(0.115 * LS, 0.105 * LS, 0.075 * LS), material=METAL_DARK)
+    cylinder(f"{name}Stem", 0.018 * LS, 0.12 * LS, loc=(x, RAIL_Y, RAIL_Z - 0.14 * LS), material=METAL_DARK)
 
     pivot = bpy.data.objects.new(f"{name}Pivot", None)
     C.objects.link(pivot)
-    pivot.location = (x, RAIL_Y, RAIL_Z - 0.22)
+    pivot.location = (x, RAIL_Y, RAIL_Z - 0.22 * LS)
     aim(pivot, TARGET)
+    pivot.scale = (LS, LS, LS)
 
     for sx in (-1, 1):
         cube(f"{name}Yoke{sx}", loc=(sx * (radius + 0.025), 0, 0.02), scale=(0.015, 0.048, 0.22), material=METAL_DARK, parent=pivot)
@@ -265,8 +268,8 @@ def spotlight(name, x, energy, color, size_deg, blend, lens_mat, radius=0.095):
 
 
 # A — key: warm, strong, camera left.  B — fill: cool, soft, camera right.
-spotlight("Key", -1.12, 620 * LIGHTS, (1.0, 0.885, 0.745), 24, 0.42, LENS_WARM)
-spotlight("Fill", 1.16, 200 * LIGHTS, (0.78, 0.845, 1.0), 32, 0.6, LENS_COOL, radius=0.085)
+spotlight("Key", float(os.environ.get("KEY_X", -1.12)), 620 * LIGHTS, (1.0, 0.885, 0.745), 24, 0.42, LENS_WARM)
+spotlight("Fill", float(os.environ.get("FILL_X", 1.16)), 200 * LIGHTS, (0.78, 0.845, 1.0), 32, 0.6, LENS_COOL, radius=0.085)
 
 rim = bpy.data.lights.new("Rim", type="AREA")
 rim.energy = 160 * max(LIGHTS, 0.15)
@@ -286,7 +289,11 @@ SHOTS = {
     "push": ((0.06, -1.95, 1.60), (0, 0, 1.66), 42),
     "mobile": ((0, -2.25, 1.58), (0, 0, 1.70), 26),
 }
-loc, look, lens = SHOTS[SHOT]
+loc, look, lens = SHOTS.get(SHOT, SHOTS["hero"])
+if os.environ.get("CAM_LOC"):  # a framing computed by the caller (e.g. waist-up on a character)
+    loc = tuple(float(v) for v in os.environ["CAM_LOC"].split(","))
+    look = tuple(float(v) for v in os.environ["CAM_LOOK"].split(","))
+    lens = float(os.environ["CAM_LENS"])
 cd = bpy.data.cameras.new("Cam")
 cd.lens = lens
 cd.dof.use_dof = True
@@ -311,6 +318,20 @@ scene.render.resolution_y = int(RES * ASPECT)
 scene.render.film_transparent = False
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
+# PRE_RENDER=<file>: a script that restyles the set (sky, floor) right before rendering
+for _pre in filter(None, os.environ.get("PRE_RENDER", "").split(":")):   # several, in order
+    exec(compile(open(_pre).read(), _pre, "exec"), globals())
+# MATTE=1: alpha of the character alone (tagged "hero_char"), for layering it over the HTML
+# headline in the browser; everything else is hidden and the film is transparent
+if os.environ.get("MATTE") == "1":
+    for o in bpy.data.objects:
+        if o.type in {"MESH", "CURVE", "VOLUME", "META", "SURFACE", "FONT"} and not o.get("hero_char"):
+            o.hide_render = True
+    scene.world = None
+    scene.render.film_transparent = True
+    scene.cycles.samples = 8
+    scene.cycles.use_denoising = False
+    scene.render.image_settings.color_mode = "RGBA"
 scene.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
 print("WROTE", OUT)

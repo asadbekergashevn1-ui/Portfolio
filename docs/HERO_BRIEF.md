@@ -224,11 +224,66 @@ second hand-rolled ScrollTrigger if we adopt GSAP anyway.
 
 - A **realistic male head or bust base mesh**, neutral expression, clean quad topology,
   PBR textures, ideally with separate hair (or none — hair can be groomed here).
-- **Licence:** prefer **CC0**. BlenderKit's "Royalty Free" licence allows use in products but
-  not redistribution of the raw model — a live `.glb` on a public site is downloadable, so a
-  Royalty-Free head may only ship as pre-rendered frames, never as the live model file.
+- **Licence (corrected):** Blendkit "Royalty Free" = commercial use without credit, but **no
+  re-sale of the asset in the same form** (as a model on a marketplace / in an asset pack).
+  Using it in the portfolio — as rendered plates or even as a live model — is not re-sale.
+  Credit the authors in the repo docs anyway.
 - Save with **File → External Data → Pack Resources**, then upload the `.blend` (or `.glb`),
   plus the asset's name and licence as shown in BlenderKit.
+
+### Character, set and smoke as chosen (26 Nov 2026, later)
+
+Asad switched to a **stylised** direction and picked every asset himself on Blendkit
+(he allowed downloading them, and allowed using his face as a *reference* only):
+
+| What | Blendkit asset | Author | Licence | asset_base_id |
+|---|---|---|---|---|
+| Character "Boy" (Rigify rig, 10.5k faces) | Boy | Fasolka 3D | Royalty Free | `e1f50543-5c22-4e10-9914-6f5894181f1e` |
+| Aviator sunglasses ("option 4") | Sunglasses | Deep Sea | Royalty Free | `3224ab65-1de4-4e85-a222-b367e8c9d00d` |
+| Ground smoke (VDB, static frame) | Ground Smoke Static | BleachedBroccoli Medvešek | Royalty Free | `826f99d0-8b52-4380-a669-e9a5640b999e` |
+| Side walls (moulded panels) | Classic Wall Panels | ibotpl | Royalty Free | `7f07fee5-83ca-4ba7-8459-ae9502e641fd` |
+
+His requests, all implemented in `docs/hero/blender/boy_in_studio.py`:
+- **Waist up, large and wide** — "the site must not feel empty". Framed from the belt to the
+  hair; `HEAD_TOP=0.62` (hair top at 38 % from the top) so the two-line headline stays clear
+  of the head. Body widened ×1.12 (fuller build).
+- **Black sunglasses, lenses solid black** — he said see-through lenses showing the eyes
+  "looks silly". Lenses are an opaque glossy black material; the eyes are hidden.
+- **Slight smile** (lip-corner and cheek bones nudged), chin lifted 11°, arms down (FK).
+- Black shirt and trousers, belt hidden, near-black hair (no sheen — it read as grey).
+- **Paneled walls on both sides** of the set (charcoal satin, mouldings catch the lamps),
+  running from the lamps to the cyclorama — the frame reads as a room.
+- **Ground smoke** under the waist: a low pale carpet at rest (own volume shader, backlit by a
+  low area light). His idea: **the smoke thickens when the section closes on scroll** — a
+  second plate (`char_heavy`) with smoke risen to the chest floods in from the floor behind a
+  ragged drifting front (`uSmoke` in the prototype); on entry a breath of smoke clears as the
+  lamps strike. Procedural fbm wisps keep the carpet moving between the still plates.
+
+Hosts allowed for this work: www.blenderkit.com, blenderkit.com, assets.blendkit.com,
+public.blenderkit.com, www.blendkit.com (anonymous download of free assets works through the
+API: `/api/v1/downloads/<file_id>/?scene_uuid=<uuid>` → signed `filePath`).
+
+### Night vs day mode, live 3D (26 Nov 2026, latest — overrides the lines above where they differ)
+
+- **The hero is now LIVE 3D** (three.js 0.170): character + both lamp heads drawn in the browser
+  from `hero3d.json` (glTF, baked pose, a 2-bone head rig); the set is a Blender plate behind.
+  Prototype: `docs/hero/prototype3d/` (published privately as an artifact for Asad's review).
+- **Cursor**: the head and both lamps follow it **with tight limits** — only a little left/right,
+  mostly up/down (yaw ±9°, pitch +13°/−6°); the lamps swing toward the cursor but keep him lit
+  and never face the camera. Asad rejected large swings ("juda yomon … chegara bo'lishi kerak").
+- **NIGHT (dark) mode = the default look:** the old dark studio — panelled side walls, ground
+  smoke, the two studio lamps on the rail, a soft **blue wash** on the back wall so his
+  silhouette reads, background **blurred** (shallow focus) and dimmed for a strong dark vibe.
+  Light on him is **soft and premium**, not bright. Hair near-black (matte, slight sheen).
+- **DAY (light) mode — later:** the Blendkit "Clouds Templates" sky (Toby Noby, Royalty Free,
+  `a24dc539-69db-4685-9173-91b54cdea39d`) with **sparse** clouds and the grid floor with
+  **sparse "+" marks**, and **no studio lamps**. Asad's idea for the switch to light mode:
+  **the lamps slowly rise up and fold away**. Not built yet — Asad will come back to it.
+- Framing: bigger, chest-up crop (`BOTTOM_UP=0.2`, `HEAD_TOP=0.74`); eyebrow and headline sit
+  higher with clear spacing (Asad: the eyebrow must not crowd the headline).
+- Asad compared it with the earlier baked Blender frame and found the live figure harsher;
+  the live version was softened (blurred set, filmic softening, soft beams). If it still reads
+  cheap, fallback: pre-rendered head-angle frames from Cycles.
 
 ## 12. Storyboard prototype (saved in `docs/hero/`)
 
@@ -283,3 +338,6 @@ Phones: corners collapse to a 2 × 2 grid above the CTAs; the eyebrow drops the 
 - **26 Nov 2026** — Asad rejected his selfies and the thin mannequin; character will come
   from a BlenderKit base he uploads. Storyboard frames 01/02/03/06 shot from a live WebGL
   prototype with the character slot empty; tooling saved under `docs/hero/`.
+- **26 Nov 2026** — Blendkit "Boy" chosen and posed: aviators, smile, black outfit, waist-up
+  framing. Lenses made opaque black on his note. Ground smoke + side wall panels added on his
+  request; smoke-thickening exit transition built into the prototype (§11, later).
