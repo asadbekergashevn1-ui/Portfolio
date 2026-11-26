@@ -19,7 +19,7 @@
     --ink-2: #a8aaad;
     --ink-3: #6f7378;
     --rule: rgba(241, 239, 234, 0.16);
-    --accent: #d8b55f;
+    --accent: #d4ff4f;          /* premium lime */
     --accent-ink: #14110a;
     --serif: 'Instrument Serif', 'Lora', Georgia, serif;
     --sans: 'Inter', system-ui, sans-serif;
@@ -80,7 +80,19 @@
   .foot p { margin: 0; max-width: 44ch; font-size: clamp(14.5px, 1.02vw, 18px); line-height: 1.55; color: var(--ink-2); }
   .ctas { display: flex; gap: 10px; }
   .cta { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 22px; border-radius: 999px; font-size: 14.5px; font-weight: 560; text-decoration: none; }
-  .cta.primary { background: var(--accent); color: var(--accent-ink); }
+  .cta.primary { position: relative; overflow: hidden; isolation: isolate;
+    background: linear-gradient(180deg, #e2ff7a 0%, var(--accent) 55%, #bfe83a 100%); color: #0f1405;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -1px 0 rgba(0,0,0,.12), 0 8px 28px -10px rgba(212,255,79,.55);
+    transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+  /* hover: one white streak sweeps across, a light flash */
+  .cta.primary::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -40%; width: 28%; z-index: -1;
+    background: linear-gradient(100deg, transparent 0%, rgba(255,255,255,0) 20%, rgba(255,255,255,.95) 50%, rgba(255,255,255,0) 80%, transparent 100%);
+    transform: skewX(-18deg) translateX(0); opacity: 0; pointer-events: none; }
+  .cta.primary:hover, .cta.primary:focus-visible { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 0 rgba(0,0,0,.12), 0 12px 34px -10px rgba(212,255,79,.75); }
+  .cta.primary:hover::after, .cta.primary:focus-visible::after { animation: cta-sweep .75s cubic-bezier(.3,.6,.2,1) 1; }
+  @keyframes cta-sweep { 0% { opacity: 0; transform: skewX(-18deg) translateX(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: skewX(-18deg) translateX(560%); } }
+  .cta.primary:focus-visible { outline: 2px solid #f1efea; outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { .cta.primary:hover::after { animation: none; } }
   .cta.ghost { color: var(--ink); border: 1px solid var(--rule); background: rgba(12,13,15,.35); backdrop-filter: blur(8px); }
 
   .scrollcue { position: absolute; right: var(--gutter); bottom: 6.2vh; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
