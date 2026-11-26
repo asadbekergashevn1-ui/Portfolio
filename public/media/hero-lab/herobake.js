@@ -162,7 +162,14 @@ const backMat = new THREE.ShaderMaterial({
     float sheenPos = 0.18 * sin(uTime * 0.9 + col * 2.3 + vUv.y * 3.0);
     float sheen = pow(max(0.0, 1.0 - abs(u - sheenPos) * 5.0), 3.0) * (0.6 + 0.4 * sin(vUv.y * 7.0 - uTime * 1.6 + col));
     c *= 0.70 + 0.38 * shade - 0.12 * edge;
-    c += vec3(0.62, 0.72, 0.95) * (sheen * 0.10 + edge * 0.10) + vec3(0.7, 0.8, 1.0) * tr.b * 0.06;
+    // a pale light column behind him, seen through the ribs: brightest in the middle, each
+    // rib catching it on its rounded face (Northline-style silver glow), dark at the sides
+    float cx = (g.x - 0.5) * uRes.x / uRes.y;
+    float hy = vUv.y - 0.42;   // strongest behind his head and shoulders, softer under the headline
+    float column = exp(-cx * cx / 0.075) * (0.45 + 0.55 * exp(-hy * hy / 0.06));
+    vec3 glow = vec3(0.82, 0.86, 0.92) * column * (0.55 + 0.45 * shade + 0.6 * sheen);
+    c = c * (1.0 - 0.35 * column) + glow * 0.62;
+    c += vec3(0.62, 0.72, 0.95) * (sheen * 0.10 + edge * 0.10) * (0.6 + column) + vec3(0.7, 0.8, 1.0) * tr.b * 0.06;
     gl_FragColor = vec4(c * uFade * 0.86, 1.0);
   }`,
   depthTest: false, depthWrite: false,
