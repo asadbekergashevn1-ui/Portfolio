@@ -73,7 +73,7 @@ if (lang === 'uz') {
 
 /* ------------------------------------------------------------- frames */
 const YAWS = [-4, 0, 4];                         // only a little left/right (Asad)
-const PITCHES = [-6, -3, 0, 3.25, 6.5, 9.75, 13];   // mostly up/down, fine steps
+const PITCHES = [0, 3.25, 6.5, 9.75, 13];   // mostly up/down; looking down shadows the face, so he only looks level or up
 // one full Cycles frame, plus a rendered crop of the head region for every pose
 const RECT = [0.34, 0.66, 0.20, 0.78];              // crop region in the plate: x0, x1, y0, y1 (y up)
 const cropName = (y, p) => `frames/c_y${y}_p${p}.jpg`;
@@ -197,21 +197,26 @@ function axisPos(vals, v) {                        // fractional index of v in a
 }
 function gridPos(x, y) {
   const yaw = 4 * Math.max(-1, Math.min(1, x));
-  const pitch = y >= 0 ? 13 * Math.min(1, y) : 6 * Math.max(-1, y);
+  const pitch = 13 * Math.min(1, Math.max(0, (y + 0.35) / 1.35));   // cursor at the bottom = level
   return { u: axisPos(YAWS, yaw), v: axisPos(PITCHES, pitch) };
 }
-// blend over the middle of each step only: at rest the image is (almost) one clean frame,
-// and the dissolve happens while the head is moving, where a soft double edge reads as motion
-const sharpen = (f) => { const t = Math.min(1, Math.max(0, (f - 0.22) / 0.56)); return t * t * (3 - 2 * t); };
-function bindFrames(u, v) {
-  const nu = YAWS.length, nv = PITCHES.length;
-  const i0 = Math.min(nu - 2, Math.floor(u)), j0 = Math.min(nv - 2, Math.floor(v));
-  const fu = sharpen(u - i0), fv = sharpen(v - j0);
-  [[j0, i0], [j0, i0 + 1], [j0 + 1, i0], [j0 + 1, i0 + 1]].forEach(([j, i], k) => {
-    gl.activeTexture(gl.TEXTURE0 + k);
-    gl.bindTexture(gl.TEXTURE_2D, tex[j * nu + i]);
-  });
-  gl.uniform2f(U.uF, fu, fv);
+// The head steps between rendered poses with a short dissolve, never resting half-way between
+// two frames (a static 50/50 blend shows a double outline).
+let cell = null, prevCell = null, swapAt = -1e9;
+const DISSOLVE = 0.16;   // seconds
+function bindFrames(u, v, t) {
+  const nu = YAWS.length;
+  const want = Math.round(v) * nu + Math.round(u);
+  if (cell === null) { cell = want; prevCell = want; }
+  const f = Math.min(1, (t - swapAt) / DISSOLVE);
+  if (want !== cell && f >= 1) { prevCell = cell; cell = want; swapAt = t; }
+  const k = Math.min(1, (t - swapAt) / DISSOLVE);
+  const e = k * k * (3 - 2 * k);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex[prevCell]);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex[cell]);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex[prevCell]);
+  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tex[cell]);
+  gl.uniform2f(U.uF, e, 0);
 }
 
 let pointer = { x: 0, y: 0.15 }, pTarget = { x: 0, y: 0.15 };
@@ -263,7 +268,7 @@ function frame(t, { p, hand }) {
   pointer.x += (goal.x - pointer.x) * k;
   pointer.y += (goal.y - pointer.y) * k;
   const g = gridPos(pointer.x, pointer.y);
-  bindFrames(g.u, g.v);
+  bindFrames(g.u, g.v, FROZEN_T !== null ? 1e9 : t);
 
   gl.uniform1f(U.uFade, fade);
   gl.uniform1f(U.uLight, light);
