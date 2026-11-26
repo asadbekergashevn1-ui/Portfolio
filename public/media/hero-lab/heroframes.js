@@ -72,7 +72,7 @@ if (lang === 'uz') {
 }
 
 /* ------------------------------------------------------------- frames */
-const YAWS = [-4, 0, 4];                         // only a little left/right (Asad)
+const YAWS = [-8, -4, 0, 4, 8];                   // a little left/right (Asad), but enough to read
 const PITCHES = [0, 3.25, 6.5, 9.75, 13];   // mostly up/down; looking down shadows the face, so he only looks level or up
 // one full Cycles frame, plus a rendered crop of the head region for every pose
 const RECT = [0.34, 0.66, 0.20, 0.78];              // crop region in the plate: x0, x1, y0, y1 (y up)
@@ -125,9 +125,16 @@ void main(){
   // smoke: the heavy-smoke plate floods up from the floor behind a ragged, drifting front
   float aspect = uRes.x / uRes.y;
   vec2 q = vec2(uv.x * aspect, uv.y);
-  float n = fbm(q * 2.6 + vec2(uTime * 0.05, -uTime * 0.02));
-  float front = -0.12 + 1.25 * uSmoke;
-  float flood = smoothstep(front + 0.10, front - 0.16, uv.y + 0.22 * (n - 0.5)) * step(0.001, uSmoke);
+  // smoke rolls in from the LEFT: a ragged front travels across with the scroll, thin and
+  // broken at first (sparse wisps), thickening into a solid bank that closes the section
+  vec2 flow = vec2(-uTime * 0.09, uTime * 0.015);             // features drift to the right
+  float n = fbm(q * 2.2 + flow);
+  float n2 = fbm(q * vec2(3.4, 5.0) + flow * 1.6 + 7.3);
+  float front = -0.25 + 1.55 * smoothstep(0.0, 0.75, uSmoke);   // x position of the leading edge
+  float body = smoothstep(front + 0.12, front - 0.28, uv.x + 0.32 * (n - 0.5) - 0.12 * (uv.y - 0.5));
+  float thick = smoothstep(0.15, 1.0, uSmoke);                 // sparse -> dense
+  float holes = mix(smoothstep(0.35, 0.75, n2), 1.0, thick * thick);
+  float flood = body * holes * mix(0.55, 1.0, thick) * step(0.001, uSmoke);
   c = mix(c, texture(uHeavy, su).rgb, flood);
   float wisp = fbm(q * vec2(1.6, 4.2) + vec2(uTime * 0.07, 0.0)) * fbm(q * 3.1 - vec2(uTime * 0.04, 0.0));
   c += vec3(0.55, 0.58, 0.64) * wisp * smoothstep(0.22 + 0.9 * uSmoke, 0.0, uv.y) * (0.10 + 0.12 * uSmoke);
@@ -196,7 +203,7 @@ function axisPos(vals, v) {                        // fractional index of v in a
   return vals.length - 1;
 }
 function gridPos(x, y) {
-  const yaw = 4 * Math.max(-1, Math.min(1, x));
+  const yaw = 8 * Math.max(-1, Math.min(1, x));
   const pitch = 13 * Math.min(1, Math.max(0, (y + 0.35) / 1.35));   // cursor at the bottom = level
   return { u: axisPos(YAWS, yaw), v: axisPos(PITCHES, pitch) };
 }
@@ -222,7 +229,9 @@ function bindFrames(u, v, t) {
 let pointer = { x: 0, y: 0.15 }, pTarget = { x: 0, y: 0.15 };
 let lastMove = -1e9;
 if (q.has('mx')) pTarget = { x: num('mx', 0), y: num('my', 0) };
-else if (!reduced) addEventListener('pointermove', (e) => {
+// following the cursor is the visitor's own movement, so it stays on even with reduced motion;
+// only the automatic look-around is switched off there
+else addEventListener('pointermove', (e) => {
   pTarget = { x: (e.clientX / innerWidth) * 2 - 1, y: -((e.clientY / innerHeight) * 2 - 1) };
   lastMove = performance.now();
 });
@@ -257,12 +266,11 @@ function frame(t, { p, hand }) {
   const fade = outCubic(span(t, 0.0, 0.55));
   const light = outCubic(span(t, 0.38, 1.2));
   const push = 1 + 0.26 * inOut(p);
-  const smokeIn = 0.3 * (1 - outCubic(span(t, 0.3, 2.6)));
-  const smokeOut = inOut(smooth(0.5, 1.0, p)) * 0.8 + 0.2 * outCubic(hand);
-  const smoke = Math.max(FORCE_SMOKE, smokeIn, smokeOut);
+  // starts once scrolling begins, never at once: thin wisps first, a closed bank at the end
+  const smoke = Math.max(FORCE_SMOKE, smooth(0.08, 1.0, p) * 0.85 + 0.15 * outCubic(hand));
 
   // cursor: eased; with no movement for a while he looks around on his own (touch too)
-  const idle = q.has('mx') ? false : performance.now() - lastMove > 3500;
+  const idle = q.has('mx') || reduced ? false : performance.now() - lastMove > 3500;
   const goal = idle ? { x: 0.4 * Math.sin(t * 0.3), y: 0.2 + 0.45 * Math.sin(t * 0.21 + 1.3) } : pTarget;
   const k = FROZEN_T !== null ? 1 : 1 - Math.exp(-dt * 4.0);
   pointer.x += (goal.x - pointer.x) * k;
