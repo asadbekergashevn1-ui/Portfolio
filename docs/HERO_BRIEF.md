@@ -349,3 +349,11 @@ Phones: corners collapse to a 2 × 2 grid above the CTAs; the eyebrow drops the 
   core; turns towards the cursor; scroll scatters it. Liquid-glass background recoloured to the
   asset's teal void + red bokeh. At `/media/hero-lab-v2/`, code in `docs/hero/prototype-v2-spores/`.
 
+- **27 Nov 2026 (2)** — v2: the cluster now floats inside a **water sphere** (Blendkit "Water",
+  Miklós Malinovszky, Royalty Free, `3938ba34-3cb5-4df0-aec6-b42f79cfa060`), rebuilt as a live
+  refraction shader (absorption #68B1CC, noise bump, foam, fresnel, glowing aura and a light
+  spill on the void). Life: a drop forms and swells with the burst (jelly overshoot); the cursor
+  stirs it; on scroll it tears open from the top with a glowing lip, then the spores scatter;
+  scrolling back re-forms it. Colours follow **60-30-10**: 60 % teal-black void, 30 % aqua
+  (water, card glass, secondary text), 10 % crimson (spores, primary CTA, live chips, chart).
+  Cards also leave on scroll.

@@ -88,20 +88,24 @@ R.autoClear = false;
 const buf = await fetch('spores.bin').then((r) => r.arrayBuffer());
 const dv = new DataView(buf);
 const N_ALL = dv.getUint32(0, true), SCALE = dv.getFloat32(4, true);
-const N = weak ? Math.min(N_ALL, 18000) : N_ALL;       // the data is shuffled: a prefix is a fair sample
+const N_CAP = weak ? 18000 : N_ALL;                    // the data is shuffled: a prefix is a fair sample
 const qpos = new Int16Array(buf, 8, N_ALL * 3);
 const qrad = new Uint8Array(buf, 8 + N_ALL * 6, N_ALL);
 const qra = new Uint8Array(buf, 8 + N_ALL * 7, N_ALL);
-const pos = new Float32Array(N * 3), rad = new Float32Array(N), ra = new Float32Array(N), seed = new Float32Array(N);
 const UNIT = 1 / SCALE;                                   // cluster normalised to about -1..1
-for (let i = 0; i < N; i++) {
-  pos[i * 3] = (qpos[i * 3] / 32767) * SCALE * UNIT;
-  pos[i * 3 + 1] = (qpos[i * 3 + 1] / 32767) * SCALE * UNIT;
-  pos[i * 3 + 2] = (qpos[i * 3 + 2] / 32767) * SCALE * UNIT;
-  rad[i] = (qrad[i] / 255) * 0.08 * UNIT;
-  ra[i] = qra[i] / 255;
-  seed[i] = Math.random();
+const keepIdx = [];
+for (let i = 0; i < N_ALL && keepIdx.length < N_CAP; i++) {
+  const x = qpos[i * 3] / 32767, y = qpos[i * 3 + 1] / 32767, z = qpos[i * 3 + 2] / 32767;
+  if (x * x + y * y + z * z <= 0.81) keepIdx.push(i);     // inside r = 0.9: a round cluster for the sphere
 }
+const N = keepIdx.length;
+const pos = new Float32Array(N * 3), rad = new Float32Array(N), ra = new Float32Array(N), seed = new Float32Array(N);
+keepIdx.forEach((i, j) => {
+  pos[j * 3] = qpos[i * 3] / 32767; pos[j * 3 + 1] = qpos[i * 3 + 1] / 32767; pos[j * 3 + 2] = qpos[i * 3 + 2] / 32767;
+  rad[j] = (qrad[i] / 255) * 0.08 * UNIT;
+  ra[j] = qra[i] / 255;
+  seed[j] = Math.random();
+});
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
 geo.setAttribute('aRad', new THREE.BufferAttribute(rad, 1));
@@ -146,10 +150,10 @@ addEventListener('pointermove', (e) => { mouseUv = new THREE.Vector2(e.clientX /
    top right, a few out-of-focus red spores drifting far behind, a fountain shimmer on the ribs */
 const backMat = new THREE.ShaderMaterial({
   uniforms: { uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uFade: { value: 1 }, uTrail: { value: null },
-    uCols: { value: phone ? 14 : 26 }, uScatter: { value: 0 } },
+    uCols: { value: phone ? 14 : 26 }, uScatter: { value: 0 }, uGlowPos: { value: new THREE.Vector2(0.5, 0.42) }, uGlowR: { value: 0.3 }, uGlowK: { value: 0 } },
   vertexShader: FULL_VERT,
   fragmentShader: NOISE + `
-  uniform vec2 uRes; uniform float uTime, uFade, uCols, uScatter; uniform sampler2D uTrail; varying vec2 vUv;
+  uniform vec2 uRes, uGlowPos; uniform float uTime, uFade, uCols, uScatter, uGlowR, uGlowK; uniform sampler2D uTrail; varying vec2 vUv;
   vec3 voidAt(vec2 uv){
     float a = uRes.x / uRes.y;
     vec2 p = vec2((uv.x - 0.5) * a, uv.y - 0.5);
@@ -160,15 +164,18 @@ const backMat = new THREE.ShaderMaterial({
     float shaft = smoothstep(0.55 + 0.06 * sin(uTime * 0.3), 0.0, across) * smoothstep(-0.1, 0.5, along) * exp(-along * 0.9);
     vec3 c = vec3(0.004, 0.012, 0.016);
     c += vec3(0.07, 0.30, 0.34) * shaft * (0.75 + 0.25 * fbm(p * 2.0 + vec2(uTime * 0.03, 0.0)));
-    c += vec3(0.03, 0.11, 0.12) * exp(-dot(p, p) * 2.2);                       // the cluster's own glow
+    // the sphere's own light, spilled on the void around where it hangs
+    vec2 gp = vec2((uv.x - uGlowPos.x) * a, uv.y - uGlowPos.y) / max(uGlowR, 0.01);
+    float gd = dot(gp, gp);
+    c += (vec3(0.05, 0.20, 0.22) * exp(-gd * 0.55) + vec3(0.10, 0.02, 0.03) * exp(-gd * 0.25) * 0.5) * uGlowK;
     // far red bokeh: big soft discs drifting very slowly
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 5; i++) {
       float fi = float(i);
       vec2 b = vec2(fract(sin(fi * 12.9) * 43758.5) - 0.5, fract(sin(fi * 78.2) * 12543.1) - 0.5) * vec2(a * 1.6, 1.4);
       b += 0.04 * vec2(sin(uTime * 0.11 + fi), cos(uTime * 0.09 + fi * 1.7));
       float r = 0.03 + 0.05 * fract(fi * 0.618);
       float disc = smoothstep(r, r * 0.65, length(p - b));
-      c += vec3(0.55, 0.03, 0.05) * disc * (0.10 + 0.08 * fract(fi * 0.37));
+      c += vec3(0.55, 0.03, 0.05) * disc * (0.05 + 0.04 * fract(fi * 0.37));
     }
     return c;
   }
@@ -293,6 +300,125 @@ const glows = new THREE.Points(geo, glowMat); glows.frustumCulled = false; glows
 cluster.add(spores, glows);
 const scene = new THREE.Scene();
 scene.add(cluster);
+
+/* ------------------------------------------------------------- the water sphere */
+// Blendkit "Water" (Miklós Malinovszky, Royalty Free) rebuilt as a live shader: light-blue
+// transmissive water with volume absorption (#68B1CC), a noise bump, pale foam patches. The set
+// and the cluster are rendered first; the sphere then refracts that image, tints it by how much
+// water the ray crosses, and adds fresnel reflection, a key highlight and a thin bright rim.
+// Its life: a drop forms at the centre and swells as the spores burst (a jelly overshoot);
+// the cursor stirs it; scrolling away it bursts like a soap film from the top, then re-forms.
+const R_SPHERE = 1.0;
+const rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true, samples: weak ? 0 : 4 });
+const waterVert = `
+uniform float uTime, uWobble, uScale;
+varying vec3 vN, vW, vObj;
+float wob(vec3 n, float t){
+  return sin(n.x * 4.1 + t * 1.3) * sin(n.y * 3.7 - t * 1.1) * sin(n.z * 4.6 + t * 0.9)
+       + 0.5 * sin(n.x * 7.3 - t * 1.7 + n.z * 5.1) * sin(n.y * 6.1 + t * 1.4);
+}
+void main(){
+  vec3 n = normalize(position);
+  float w = wob(n, uTime);
+  vec3 p = n * ${R_SPHERE.toFixed(2)} * uScale * (1.0 + uWobble * w);
+  // normal of the wobbled surface: finite differences along two tangents
+  vec3 t1 = normalize(cross(n, abs(n.y) < 0.99 ? vec3(0, 1, 0) : vec3(1, 0, 0))), t2 = cross(n, t1);
+  float e = 0.02;
+  vec3 a = normalize(n + t1 * e), b = normalize(n + t2 * e);
+  vec3 pa = a * (1.0 + uWobble * wob(a, uTime)), pb = b * (1.0 + uWobble * wob(b, uTime));
+  vec3 nn = normalize(cross(pa - p / (${R_SPHERE.toFixed(2)} * uScale), pb - p / (${R_SPHERE.toFixed(2)} * uScale)));
+  if (dot(nn, n) < 0.0) nn = -nn;
+  vObj = n;
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  vW = wp.xyz;
+  vN = normalize(mat3(modelMatrix) * nn);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+const waterFrag = `
+uniform sampler2D uScene; uniform vec2 uRes; uniform float uTime, uPop, uForm, uStir;
+uniform vec3 uKey;
+varying vec3 vN, vW, vObj;
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm3(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a * n3(p); p = p * 2.07 + 3.1; a *= 0.5; } return s; }
+void main(){
+  // the burst: the film tears open from the top and the hole runs down, with a ragged edge
+  float tear = 1.0 - (vObj.y * 0.5 + 0.5);                              // 0 at the top pole
+  float rag = fbm3(vObj * 3.5 + uTime * 0.2);
+  float cut = uPop * 1.35 - 0.15;
+  if (tear + 0.25 * (rag - 0.5) < cut) discard;
+  float rimCut = smoothstep(0.06, 0.0, tear + 0.25 * (rag - 0.5) - cut) * step(0.001, uPop);
+
+  vec3 V = normalize(cameraPosition - vW);
+  // the asset's bump: two layered noises over the surface, drifting like moving water
+  vec3 q = vObj * 2.6 + vec3(0.0, uTime * 0.08, uTime * 0.05);
+  vec3 bump = vec3(fbm3(q + 1.7), fbm3(q + 9.2), fbm3(q + 4.4)) - 0.5;
+  vec3 N = normalize(vN + bump * (0.35 + 0.6 * uStir));
+  float ndv = clamp(dot(N, V), 0.0, 1.0);
+  float fres = 0.03 + 0.97 * pow(1.0 - ndv, 4.0);
+
+  // refraction of what is behind/inside, with a little dispersion
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 off = N.xy * (1.0 - ndv) * 0.05 + bump.xy * 0.008;
+  vec3 refr = vec3(texture2D(uScene, uv - off * 1.025).r, texture2D(uScene, uv - off).g, texture2D(uScene, uv - off * 0.975).b);
+  // volume absorption (#68B1CC): thicker in the middle of the drop
+  vec3 absorb = vec3(0.408, 0.695, 0.8);
+  vec3 col = refr * mix(vec3(1.0), absorb * 1.15, 0.45 * ndv) + vec3(0.02, 0.07, 0.08) * ndv;
+  // reflection of the void: the teal shaft above right, near-black below
+  vec3 R = reflect(-V, N);
+  vec3 env = mix(vec3(0.01, 0.03, 0.035), vec3(0.18, 0.55, 0.6), smoothstep(-0.2, 0.9, R.y * 0.7 + R.x * 0.5));
+  col = mix(col, env, fres * 0.85);
+  // key highlight and a soft second one, foam patches like the material's white flecks
+  vec3 L = normalize(uKey);
+  col += vec3(0.85, 1.0, 1.0) * pow(max(dot(R, L), 0.0), 160.0) * 0.75;
+  col += vec3(0.4, 0.75, 0.8) * pow(max(dot(R, normalize(vec3(-0.6, -0.3, 0.7))), 0.0), 20.0) * 0.18;
+  float foam = smoothstep(0.58, 0.78, fbm3(vObj * 2.2 + vec3(uTime * 0.03, 0.0, uTime * 0.02)));
+  col = mix(col, vec3(0.78, 0.92, 0.94), foam * 0.16 * (0.4 + 0.6 * ndv));
+  // the thin bright edge of the film, and the glowing lip of the tear
+  col += vec3(0.45, 0.88, 0.92) * pow(1.0 - ndv, 6.0) * 0.55;
+  col += vec3(1.0, 0.35, 0.42) * rimCut * 0.9 + vec3(0.6, 0.95, 1.0) * rimCut * 0.4;
+  // the drop forming: fade in from the edge first
+  float a = smoothstep(0.0, 0.25, uForm);
+  gl_FragColor = vec4(mix(refr, col, a), 1.0);
+}`;
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: { uScene: { value: rt.texture }, uRes: { value: new THREE.Vector2() }, uTime: { value: 0 }, uWobble: { value: 0.03 },
+    uScale: { value: 1 }, uPop: { value: 0 }, uForm: { value: 1 }, uStir: { value: 0 }, uKey: { value: new THREE.Vector3(0.55, 0.7, 0.6) } },
+  vertexShader: waterVert, fragmentShader: waterFrag, side: THREE.FrontSide, depthTest: false, depthWrite: false,
+});
+const water = new THREE.Mesh(new THREE.IcosahedronGeometry(1, weak ? 24 : 48), waterMat);
+water.frustumCulled = false;
+const waterScene = new THREE.Scene();
+const waterGroup = new THREE.Group(); waterGroup.add(water); waterScene.add(waterGroup);
+// the aura: a camera-facing disc behind the sphere, glowing just outside its rim and fading
+// out into the void, so the sphere stands apart from the dark (aqua, a breath of crimson)
+const haloMat = new THREE.ShaderMaterial({
+  uniforms: { uR: { value: 0.5 }, uK: { value: 1 }, uTime: { value: 0 } },
+  vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float uR, uK, uTime; varying vec2 vP;
+  void main(){
+    float d = length(vP) / uR;                              // 1 at the sphere's silhouette
+    float outer = exp(-pow(max(d - 1.0, 0.0) * 3.2, 1.2)) * step(0.0, d - 0.94);
+    float inner = smoothstep(0.7, 1.0, d) * step(d, 1.0);
+    float breathe = 0.85 + 0.15 * sin(uTime * 0.8);
+    float a = atan(vP.y, vP.x);
+    vec3 c = vec3(0.30, 0.78, 0.84) * (outer * 0.55 + inner * 0.18) * breathe
+           + vec3(1.0, 0.18, 0.28) * outer * 0.10 * (0.5 + 0.5 * sin(a * 2.0 + uTime * 0.4));
+    gl_FragColor = vec4(c * uK, 1.0);
+  }`,
+  transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), haloMat);
+halo.frustumCulled = false;
+const haloScene = new THREE.Scene(); haloScene.add(halo);
+// a straight copy: the shaders already write display values, so no colour-space conversion
+const copyMat = new THREE.ShaderMaterial({ uniforms: { uTex: { value: rt.texture } }, vertexShader: FULL_VERT,
+  fragmentShader: `uniform sampler2D uTex; varying vec2 vUv; void main(){ gl_FragColor = texture2D(uTex, vUv); }`,
+  depthTest: false, depthWrite: false });
+const copyScene = new THREE.Scene(); copyScene.add(quad(copyMat));
+let stir = 0;
 const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 cam.position.set(0, 0, 4.3);
 
@@ -301,13 +427,15 @@ function layout() {
   W = innerWidth; H = innerHeight;
   R.setSize(W, H, false);
   backMat.uniforms.uRes.value.set(W * DPR, H * DPR);
+  rt.setSize(Math.round(W * DPR), Math.round(H * DPR));
+  waterMat.uniforms.uRes.value.set(Math.round(W * DPR), Math.round(H * DPR));
   cam.aspect = W / H;
   cam.updateProjectionMatrix();
   // sprite size in pixels per world unit at distance 1
   sporeMat.uniforms.uSize.value = (H * DPR) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
   // the cluster sits a little low in the frame, behind the headline's last line
-  cluster.position.set(0, phone ? -0.15 : -0.12, 0);
-  cluster.scale.setScalar(phone ? 0.62 : 0.92);
+  cluster.position.set(0, phone ? -0.12 : -0.16, 0);
+  cluster.scale.setScalar(phone ? 0.52 : 0.78);
 }
 layout();
 addEventListener('resize', layout);
@@ -370,7 +498,9 @@ function frame(t, raw) {
   const fade = outCubic(span(t, 0.0, 0.55));
   // the burst: slow motion on arrival (skipped under reduced motion)
   const burst = reduced ? 99 : Math.max(0, t - 0.25);
-  const scatter = smooth(0.06, 1.0, p) * 0.9 + 0.1 * outCubic(hand);
+  // the sphere bursts first (p 0.04 → 0.32), then the freed spores scatter
+  const pop = smooth(0.04, 0.32, p);
+  const scatter = smooth(0.16, 1.0, p) * 0.9 + 0.1 * outCubic(hand);
 
   // cursor: the cluster turns towards it, heavy and slow; idle, it drifts round on its own
   const idle = q.has('mx') || reduced ? false : performance.now() - lastMove > 3500;
@@ -383,6 +513,35 @@ function frame(t, raw) {
   cluster.rotation.set(spin.x, spin.y, 0);
   cam.position.z = 4.3 / (1 + 0.22 * inOut(p));
 
+  // the drop: appears at the centre, swells with the burst and overshoots like jelly
+  const tt = Math.max(0, burst - 0.05);
+  const grow = reduced ? 1 : Math.max(0.04, 0.12 + 0.88 * (1 - Math.exp(-2.6 * tt) * Math.cos(3.0 * tt)));
+  const settle = Math.exp(-1.1 * tt);
+  if (lastMouseUv && mouseUv.x > -1) stir += Math.min(1, mouseUv.distanceTo(lastMouseUv) * 6);
+  stir *= Math.exp(-dt * 1.6);
+  stir = Math.min(stir, 1.2);
+  waterGroup.position.copy(cluster.position);
+  waterGroup.rotation.copy(cluster.rotation);
+  waterGroup.scale.copy(cluster.scale).multiplyScalar(1.02);
+  waterMat.uniforms.uScale.value = grow * (1 + 0.035 * pop);
+  waterMat.uniforms.uWobble.value = 0.012 + 0.08 * settle + 0.05 * stir + 0.06 * pop;
+  waterMat.uniforms.uTime.value = t;
+  // the aura follows the sphere, sized to its silhouette, and dies with the burst
+  const rWorld = R_SPHERE * waterGroup.scale.x * waterMat.uniforms.uScale.value;
+  halo.position.copy(waterGroup.position);
+  halo.quaternion.copy(cam.quaternion);
+  halo.scale.setScalar(rWorld * 2.4);
+  haloMat.uniforms.uR.value = 1 / 2.4;
+  haloMat.uniforms.uK.value = Math.min(1, tt * 1.5) * (1 - pop) * (1 + 0.4 * Math.min(1, stir));
+  haloMat.uniforms.uTime.value = t;
+  const scr = new THREE.Vector3().copy(waterGroup.position).project(cam);
+  const edge = new THREE.Vector3().copy(waterGroup.position).add(new THREE.Vector3(0, rWorld, 0)).project(cam);
+  backMat.uniforms.uGlowPos.value.set(scr.x * 0.5 + 0.5, scr.y * 0.5 + 0.5);
+  backMat.uniforms.uGlowR.value = Math.abs(edge.y - scr.y) * 0.5;
+  backMat.uniforms.uGlowK.value = Math.min(1, tt * 1.2) * (1 - pop);
+  waterMat.uniforms.uPop.value = pop;
+  waterMat.uniforms.uForm.value = Math.min(1, tt * 2.0);
+  waterMat.uniforms.uStir.value = Math.min(1, stir);
   sporeMat.uniforms.uBurst.value = burst;
   sporeMat.uniforms.uScatter.value = scatter;
   sporeMat.uniforms.uTime.value = t;
@@ -403,10 +562,15 @@ function frame(t, raw) {
   R.setRenderTarget(trailB); R.render(trailScene, ortho); R.setRenderTarget(null);
   [trailA, trailB] = [trailB, trailA];
   backMat.uniforms.uTrail.value = trailA.texture;
+  R.setRenderTarget(rt);
   R.clear();
   R.render(backScene, ortho);
   R.clearDepth();
   R.render(scene, cam);
+  R.setRenderTarget(null);
+  R.clear();
+  R.render(copyScene, ortho);
+  if (pop < 0.999) { R.render(haloScene, cam); R.render(waterScene, cam); }
 
   const out = 1 - smooth(0.12, 0.5, p);
   words.forEach((w, i) => {
@@ -431,19 +595,21 @@ function frame(t, raw) {
     else if (which !== 'nav') el.style.transform = `translateY(${(1 - e) * 12}px)`;
   });
   if (cardMid) {
-    const lift = -90 * p;
+    // leaving the section the cards sink away and fade; scrolling back they rise again
+    const away = smooth(0.04, 0.34, p);
+    const lift = 140 * inOut(away);
     const hov = (el) => { const v = hoverV.get(el) + (hoverT.get(el) - hoverV.get(el)) * (1 - Math.exp(-dt * 10)); hoverV.set(el, v); return v; };
     const m = span(t, 2.45, 0.75);
     const em = outExpo(m);
     const hm = hov(cardMid);
-    cardMid.style.opacity = String(Math.min(1, m * 3));
+    cardMid.style.opacity = String(Math.min(1, m * 3) * (1 - away));
     cardMid.style.transform = `translateY(calc(${(1 - em) * 115}% + ${lift - 16 * hm}px)) scale(${1 + 0.02 * hm})`;
     // the side cards fan out like cards held in a hand: pivot below the middle, tilted outwards
     [[cardL, -1], [cardR, 1]].forEach(([el, side]) => {
       const k = span(t, 2.75, 0.95);
       const e = backOut(k);
       const h = hov(el);
-      el.style.opacity = String(Math.min(1, k * 4));
+      el.style.opacity = String(Math.min(1, k * 4) * (1 - smooth(0.02, 0.3, p)));
       el.style.transform = `translate(${-side * (1 - e) * 60}%, calc(${(1 - e) * 90}% + ${lift - 18 * h}px)) rotate(${side * (11 * e - 3 * h)}deg) scale(${1 + 0.02 * h})`;
     });
   }
