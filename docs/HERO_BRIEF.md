@@ -341,3 +341,11 @@ Phones: corners collapse to a 2 × 2 grid above the CTAs; the eyebrow drops the 
 - **26 Nov 2026** — Blendkit "Boy" chosen and posed: aviators, smile, black outfit, waist-up
   framing. Lenses made opaque black on his note. Ground smoke + side wall panels added on his
   request; smoke-thickening exit transition built into the prototype (§11, later).
+- **27 Nov 2026** — v1 (baked boy, lamps, liquid glass, fanned cards, lime CTA) frozen at
+  `/media/hero-lab-v1/`, code in `docs/hero/prototype-v1-baked/`. **v2, a different approach,
+  without the boy:** Blendkit "Bioluminescent Microbe Cluster Red Spore" (sivix gamer, Royalty
+  Free, `3b6a14a8-fcba-4c5c-9f1d-8f076044df39`) — its geometry-nodes point cloud baked to
+  `spores.bin` (30.8k points), drawn live as lit sprites. Opens with a slow-motion burst from a
+  core; turns towards the cursor; scroll scatters it. Liquid-glass background recoloured to the
+  asset's teal void + red bokeh. At `/media/hero-lab-v2/`, code in `docs/hero/prototype-v2-spores/`.
+
