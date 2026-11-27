@@ -422,6 +422,13 @@ let stir = 0;
 // the film's tear and the cards' feed run on their own clocks, not on the scroll position:
 // scrolling only says "open" or "close", the motion then takes its own (slow) time
 let popV = 0, cardG = 1;
+// scroll-scrubbed, but heavy: the value chases its scroll target with an easing AND a speed
+// limit, so a fast wheel flick still plays out slowly — in both directions
+const follow = (cur, target, dt, ease, minDur) => {
+  const step = (target - cur) * (1 - Math.exp(-ease * dt));
+  const lim = dt / minDur;
+  return cur + Math.max(-lim, Math.min(lim, step));
+};
 const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 cam.position.set(0, 0, 4.3);
 
@@ -504,9 +511,9 @@ function frame(t, raw) {
   const burst = reduced ? 99 : Math.max(0, t - 0.25);
   // the sphere tears open slowly once the visitor starts to leave (≈2.6 s), and closes again
   // as slowly when they come back; the freed spores only scatter once it is open
-  const leaving = raw.p > 0.05 || raw.hand > 0;   // the real scroll position: react at once, move slowly
-  if (FROZEN_T !== null) popV = smooth(0.04, 0.32, p);
-  else popV = clamp(popV + (leaving ? 1 : -1) * dtReal / 2.6);
+  const popTarget = Math.max(smooth(0.03, 0.55, raw.p), raw.hand > 0 ? 1 : 0);
+  if (FROZEN_T !== null) popV = smooth(0.03, 0.55, p);
+  else popV = follow(popV, popTarget, dtReal, 1.8, 3.0);
   const pop = inOut(popV);
   const scatter = (smooth(0.12, 1.0, p) * 0.9 + 0.1 * outCubic(hand)) * smooth(0.45, 1.0, pop);
 
@@ -607,9 +614,10 @@ function frame(t, raw) {
     // 1 = all in) drives the three cards in turn — right, middle, left going in, and the
     // reverse coming out — so reversing half-way reverses the order too. Each card moves
     // along its own tilt with a mechanical ease and a tiny catch at the end.
-    const wantIn = t < 2.35 || leaving;
-    if (FROZEN_T !== null) cardG = leaving ? smooth(0.04, 0.3, p) : clamp(1 - (t - 2.35) / 1.7);
-    else cardG = clamp(cardG + (wantIn ? 1 : -1) * dtReal / (wantIn && t >= 2.35 ? 1.5 : 1.7));
+    // before 2.35 s they wait in the slot; after that the scroll drives them, heavily
+    const cardTarget = t < 2.35 ? 1 : Math.max(smooth(0.02, 0.36, raw.p), raw.hand > 0 ? 1 : 0);
+    if (FROZEN_T !== null) cardG = raw.p > 0.02 ? smooth(0.02, 0.36, p) : clamp(1 - (t - 2.35) / 1.7);
+    else cardG = follow(cardG, cardTarget, dtReal, 2.2, 2.2);
     const hov = (el) => { const v = hoverV.get(el) + (hoverT.get(el) - hoverV.get(el)) * (1 - Math.exp(-dt * 10)); hoverV.set(el, v); return v; };
     const order = [[cardR, 1], [cardMid, 0], [cardL, -1]];   // index 0 goes in first
     const STAG = 0.42;
