@@ -517,11 +517,13 @@ function frame(t, raw) {
   const burst = reduced ? 99 : Math.max(0, t - 0.25);
   // the sphere tears open slowly once the visitor starts to leave (≈2.6 s), and closes again
   // as slowly when they come back; the freed spores only scatter once it is open
-  const popTarget = Math.max(smooth(0.03, 0.55, raw.p), raw.hand > 0 ? 1 : 0);
-  if (FROZEN_T !== null) popV = smooth(0.03, 0.55, p);
-  else popV = follow(popV, popTarget, dtReal, 1.8, 3.0);
-  const pop = inOut(popV);
-  const scatter = (smooth(0.12, 1.0, p) * 0.9 + 0.1 * outCubic(hand)) * smooth(0.45, 1.0, pop);
+  // the sphere follows the scroll as before, just a touch slower: a slightly longer stretch
+  // of scroll and a light extra easing (no hard speed limit)
+  const popTarget = smooth(0.04, 0.4, p);
+  if (FROZEN_T !== null) popV = popTarget;
+  else popV = follow(popV, popTarget, dtReal, 3.2, 0.9);
+  const pop = popV;
+  const scatter = smooth(0.16, 1.0, p) * 0.9 + 0.1 * outCubic(hand);
 
   // cursor: the cluster turns towards it, heavy and slow; idle, it drifts round on its own
   const idle = q.has('mx') || reduced ? false : performance.now() - lastMove > 3500;
