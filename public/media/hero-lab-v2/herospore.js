@@ -422,6 +422,12 @@ let stir = 0;
 // the film's tear and the cards' feed run on their own clocks, not on the scroll position:
 // scrolling only says "open" or "close", the motion then takes its own (slow) time
 let popV = 0, cardG = 1;
+// card details that come alive once their card is out of the slot
+const chartPaths = document.querySelectorAll('.card.mid .chart path');
+const chartFill = chartPaths[0], chartLine = chartPaths[1];
+if (chartLine) { chartLine.setAttribute('pathLength', '1'); chartLine.style.strokeDasharray = '1 1'; }
+const needle = document.querySelector('.tl .head');
+let drawV = 0, needleT = -1;
 // scroll-scrubbed, but heavy: the value chases its scroll target with an easing AND a speed
 // limit, so a fast wheel flick still plays out slowly — in both directions
 const follow = (cur, target, dt, ease, minDur) => {
@@ -629,6 +635,27 @@ function frame(t, raw) {
       const y = (feed + tick) * 112;                           // % of the card's own height
       el.style.opacity = String(k > 0.98 ? 0 : 1);
       el.style.transform = `rotate(${side * 11}deg) translateY(calc(${y}% - ${16 * h}px)) scale(${1 + 0.02 * h})`;
+      if (el === cardMid) {
+        // the chart draws itself left to right once the card is out; the fill rises under it
+        const out = k < 0.12;
+        drawV = FROZEN_T !== null ? (out ? 1 : 0) : follow(drawV, out ? 1 : 0, dtReal, 2.0, out ? 1.6 : 0.5);
+        const d = inOut(drawV);
+        if (chartLine) chartLine.style.strokeDashoffset = String(1 - d);
+        if (chartFill) {
+          chartFill.style.transformOrigin = '50% 100%';
+          chartFill.style.transform = `scaleY(${smooth(0.15, 1, d)})`;
+          chartFill.style.opacity = String(smooth(0.1, 0.9, d));
+        }
+      }
+      if (el === cardR && needle) {
+        // the laser needle: like a rev counter at ignition, it kicks left and right with a
+        // dying swing and settles at "now" (46 %); replays each time the card comes out
+        if (k < 0.12) { if (needleT < 0) needleT = 0; needleT += FROZEN_T !== null ? 3 : dtReal; }
+        else needleT = -1;
+        const tau = Math.max(0, needleT);
+        const swing = needleT < 0 ? -46 : -46 * Math.exp(-1.6 * tau) * Math.cos(6.5 * tau);
+        needle.style.left = `${Math.max(0, Math.min(100, 46 + swing))}%`;
+      }
     });
   }
   const sc = hand > 0 ? `scale(${1 - 0.08 * hand})` : '';
