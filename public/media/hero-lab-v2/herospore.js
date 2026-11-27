@@ -419,6 +419,9 @@ const copyMat = new THREE.ShaderMaterial({ uniforms: { uTex: { value: rt.texture
   depthTest: false, depthWrite: false });
 const copyScene = new THREE.Scene(); copyScene.add(quad(copyMat));
 let stir = 0;
+// the film's tear and the cards' feed run on their own clocks, not on the scroll position:
+// scrolling only says "open" or "close", the motion then takes its own (slow) time
+let popV = 0, cardG = 1;
 const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 cam.position.set(0, 0, 4.3);
 
@@ -494,13 +497,18 @@ function frame(t, raw) {
   else { const k = 1 - Math.exp(-dts * 4.5); pS += (raw.p - pS) * k; handS += (raw.hand - handS) * k; }
   const p = pS, hand = handS;
   if (reduced) t = Math.max(t, 6);
-  const dt = Math.min(0.05, Math.max(0, t - prevT)); prevT = t;
+  const dtReal = Math.min(0.25, Math.max(0, t - prevT));   // wall-clock step for the timed animations
+  const dt = Math.min(0.05, dtReal); prevT = t;
   const fade = outCubic(span(t, 0.0, 0.55));
   // the burst: slow motion on arrival (skipped under reduced motion)
   const burst = reduced ? 99 : Math.max(0, t - 0.25);
-  // the sphere bursts first (p 0.04 → 0.32), then the freed spores scatter
-  const pop = smooth(0.04, 0.32, p);
-  const scatter = smooth(0.16, 1.0, p) * 0.9 + 0.1 * outCubic(hand);
+  // the sphere tears open slowly once the visitor starts to leave (≈2.6 s), and closes again
+  // as slowly when they come back; the freed spores only scatter once it is open
+  const leaving = raw.p > 0.05 || raw.hand > 0;   // the real scroll position: react at once, move slowly
+  if (FROZEN_T !== null) popV = smooth(0.04, 0.32, p);
+  else popV = clamp(popV + (leaving ? 1 : -1) * dtReal / 2.6);
+  const pop = inOut(popV);
+  const scatter = (smooth(0.12, 1.0, p) * 0.9 + 0.1 * outCubic(hand)) * smooth(0.45, 1.0, pop);
 
   // cursor: the cluster turns towards it, heavy and slow; idle, it drifts round on its own
   const idle = q.has('mx') || reduced ? false : performance.now() - lastMove > 3500;
@@ -595,22 +603,24 @@ function frame(t, raw) {
     else if (which !== 'nav') el.style.transform = `translateY(${(1 - e) * 12}px)`;
   });
   if (cardMid) {
-    // leaving the section the cards sink away and fade; scrolling back they rise again
-    const away = smooth(0.04, 0.34, p);
-    const lift = 140 * inOut(away);
+    // ATM feed: the bottom edge of the screen is the slot. One clock (cardG: 0 = all out,
+    // 1 = all in) drives the three cards in turn — right, middle, left going in, and the
+    // reverse coming out — so reversing half-way reverses the order too. Each card moves
+    // along its own tilt with a mechanical ease and a tiny catch at the end.
+    const wantIn = t < 2.35 || leaving;
+    if (FROZEN_T !== null) cardG = leaving ? smooth(0.04, 0.3, p) : clamp(1 - (t - 2.35) / 1.7);
+    else cardG = clamp(cardG + (wantIn ? 1 : -1) * dtReal / (wantIn && t >= 2.35 ? 1.5 : 1.7));
     const hov = (el) => { const v = hoverV.get(el) + (hoverT.get(el) - hoverV.get(el)) * (1 - Math.exp(-dt * 10)); hoverV.set(el, v); return v; };
-    const m = span(t, 2.45, 0.75);
-    const em = outExpo(m);
-    const hm = hov(cardMid);
-    cardMid.style.opacity = String(Math.min(1, m * 3) * (1 - away));
-    cardMid.style.transform = `translateY(calc(${(1 - em) * 115}% + ${lift - 16 * hm}px)) scale(${1 + 0.02 * hm})`;
-    // the side cards fan out like cards held in a hand: pivot below the middle, tilted outwards
-    [[cardL, -1], [cardR, 1]].forEach(([el, side]) => {
-      const k = span(t, 2.75, 0.95);
-      const e = backOut(k);
+    const order = [[cardR, 1], [cardMid, 0], [cardL, -1]];   // index 0 goes in first
+    const STAG = 0.42;
+    order.forEach(([el, side], i) => {
+      const k = clamp(cardG * (1 + 2 * STAG) - i * STAG);
+      const feed = k < 1 ? (k * k * (3 - 2 * k)) : 1;          // smooth mechanical travel
+      const tick = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.025 * (1 - k); // the catch of the rollers
       const h = hov(el);
-      el.style.opacity = String(Math.min(1, k * 4) * (1 - smooth(0.02, 0.3, p)));
-      el.style.transform = `translate(${-side * (1 - e) * 60}%, calc(${(1 - e) * 90}% + ${lift - 18 * h}px)) rotate(${side * (11 * e - 3 * h)}deg) scale(${1 + 0.02 * h})`;
+      const y = (feed + tick) * 112;                           // % of the card's own height
+      el.style.opacity = String(k > 0.98 ? 0 : 1);
+      el.style.transform = `rotate(${side * 11}deg) translateY(calc(${y}% - ${16 * h}px)) scale(${1 + 0.02 * h})`;
     });
   }
   const sc = hand > 0 ? `scale(${1 - 0.08 * hand})` : '';
