@@ -623,12 +623,12 @@ function frame(t, raw) {
     // before 2.35 s they wait in the slot; after that the scroll drives them, heavily
     const cardTarget = t < 2.35 ? 1 : Math.max(smooth(0.02, 0.36, raw.p), raw.hand > 0 ? 1 : 0);
     if (FROZEN_T !== null) cardG = raw.p > 0.02 ? smooth(0.02, 0.36, p) : clamp(1 - (t - 2.35) / 1.7);
-    else cardG = follow(cardG, cardTarget, dtReal, 2.2, 2.2);
+    else cardG = follow(cardG, cardTarget, dtReal, 2.2, 3.0);   // ≈1 s per card
     const hov = (el) => { const v = hoverV.get(el) + (hoverT.get(el) - hoverV.get(el)) * (1 - Math.exp(-dt * 10)); hoverV.set(el, v); return v; };
     const order = [[cardR, 1], [cardMid, 0], [cardL, -1]];   // index 0 goes in first
-    const STAG = 0.42;
+    // strictly one at a time: a card only moves while the one before it has finished
     order.forEach(([el, side], i) => {
-      const k = clamp(cardG * (1 + 2 * STAG) - i * STAG);
+      const k = clamp(cardG * 3 - i);
       const feed = k < 1 ? (k * k * (3 - 2 * k)) : 1;          // smooth mechanical travel
       const tick = Math.sin(Math.min(1, k * 1.15) * Math.PI) * 0.025 * (1 - k); // the catch of the rollers
       const h = hov(el);
